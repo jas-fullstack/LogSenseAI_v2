@@ -1,0 +1,22 @@
+# Secrets (this repo is public)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# AWS SAM build output
+.aws-sam/
+samconfig.local.toml
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
