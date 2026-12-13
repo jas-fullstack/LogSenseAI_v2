@@ -1,0 +1,27 @@
+version = 0.1
+
+[default.global.parameters]
+region = "ap-south-1"
+
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.deploy.parameters]
+stack_name = "logsenseai-v2-dev"
+resolve_s3 = true
+s3_prefix = "logsenseai-v2-dev"
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "Stage=dev"
+confirm_changeset = true
+
+[prod.global.parameters]
+region = "ap-south-1"
+
+[prod.deploy.parameters]
+stack_name = "logsenseai-v2-prod"
+resolve_s3 = true
+s3_prefix = "logsenseai-v2-prod"
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "Stage=prod"
+confirm_changeset = true
