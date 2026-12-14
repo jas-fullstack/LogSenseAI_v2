@@ -176,7 +176,11 @@ function LogViewer({ logGroup }) {
           <div key={`${e.timestamp}-${i}`} className={`log-row ${levelOf(e.message)}`}>
             <time title={`${e.timestamp}\n${e.logStream ?? ""}`}>{new Date(e.timestamp).toLocaleString()}</time>
             <pre>{e.message}</pre>
+            <button type="button" className="analyze-btn" title="Analyze this log event with AI">
+              Analyze with AI
+            </button>
           </div>
+          
         ))}
       </div>
     </section>

@@ -198,11 +198,34 @@ main {
 
 .log-row {
   display: grid;
-  grid-template-columns: 180px 1fr;
+  grid-template-columns: 180px 1fr auto;
+  align-items: start;
   gap: 12px;
   padding: 4px 8px;
   border-left: 3px solid transparent;
   border-bottom: 1px solid var(--border);
+}
+
+.log-row .analyze-btn {
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  padding: 2px 8px;
+  white-space: nowrap;
+  color: var(--accent);
+  background: transparent;
+  border-color: transparent;
+  opacity: 0.55;
+  transition: opacity 0.15s, background 0.15s, border-color 0.15s;
+}
+
+.log-row:hover .analyze-btn,
+.log-row .analyze-btn:focus-visible {
+  opacity: 1;
+  border-color: var(--border);
+}
+
+.log-row .analyze-btn:hover {
+  background: rgba(74, 158, 255, 0.12);
 }
 
 .log-row time {

@@ -1,10 +1,32 @@
 # LogSenseAI v2
 
-A dashboard to browse your AWS CloudWatch logs.
+A web dashboard for browsing your AWS CloudWatch logs. Pick a log group, choose a time
+range, filter by a pattern such as `ERROR`, and read the events. Errors and warnings are
+highlighted.
 
 ```
-Browser -> React dashboard -> API Gateway -> Lambda functions -> CloudWatch Logs
+Browser -> React dashboard (Amplify) -> /api/* -> API Gateway -> Lambda functions -> CloudWatch Logs
 ```
+
+## Features
+
+- Lists every CloudWatch log group with its size and retention, and has a search box
+- Shows a log group's events from the last 15 minutes, 1 hour, 6 hours or 24 hours
+- Filters events with CloudWatch filter patterns, such as `ERROR` or `"hello invoked"`
+- Highlights errors, warnings and Lambda system lines (START/END/REPORT)
+- Shows newest first or oldest first, and can refresh automatically every 10 seconds
+- Shows up to 100, 500 or 1000 events at a time
+
+## Tech stack
+
+| Part      | Technology                                   |
+|-----------|----------------------------------------------|
+| Backend   | Python 3.13 AWS Lambda functions, boto3      |
+| API       | Amazon API Gateway (HTTP API)                |
+| Frontend  | React 19 + Vite 6                            |
+| Hosting   | AWS Amplify Hosting                          |
+| Infra     | Terraform (one file: `terraform/main.tf`)    |
+| Tests     | pytest                                       |
 
 ## Project layout
 
@@ -14,10 +36,23 @@ functions/                      Python Lambda functions (one folder each)
   list_log_groups/app.py        GET /log-groups  list log groups
   read_application_logs/app.py  GET /logs        read one log group's logs
 frontend/                       React dashboard (Vite)
+  src/App.jsx                   the dashboard UI
+  src/api.js                    calls to the API
+  vite.config.js                dev server; forwards /api/* to the backend
 scripts/local_api.py            runs the functions locally on port 3000
-terraform/main.tf               all AWS resources
+terraform/main.tf               all AWS resources (Lambdas, IAM, API Gateway, Amplify)
 tests/                          Python tests (pytest)
 ```
+
+## Prerequisites
+
+- Python 3.13
+- Node.js 18 or newer, and npm
+- AWS CLI v2, with an AWS profile named `logSenseProject`
+- Terraform (only needed to deploy)
+
+The AWS region is `ap-southeast-2` (Sydney). The profile and region are set in
+`terraform/main.tf` and `scripts/local_api.py`.
 
 ## First-time setup
 
@@ -30,12 +65,12 @@ aws login --profile logSenseProject
 
 ## Run locally
 
-Terminal 1 - backend (http://localhost:3000):
+Terminal 1, the backend (http://localhost:3000):
 ```powershell
 .venv\Scripts\python scripts\local_api.py
 ```
 
-Terminal 2 - frontend (http://localhost:5173):
+Terminal 2, the frontend (http://localhost:5173):
 ```powershell
 cd frontend
 npm run dev
@@ -43,15 +78,42 @@ npm run dev
 
 Open http://localhost:5173. Press Ctrl+C in each terminal to stop.
 
+The local backend runs the same Lambda code against your **real** AWS account, so you
+see real log groups.
+
+To point the local frontend at the deployed API instead (no Terminal 1 needed):
+```powershell
+cd frontend
+$env:API_TARGET = terraform -chdir=..\terraform output -raw api_url
+npm run dev
+```
+
+## API
+
+Every endpoint is a `GET` request that returns JSON.
+
+| Endpoint      | Query parameters | Returns |
+|---------------|------------------|---------|
+| `/hello`      | `name` (optional) | `{ message }` |
+| `/log-groups` | `prefix` (optional), such as `/aws/lambda` | `{ count, logGroups: [{ name, storedBytes, retentionInDays }] }` |
+| `/logs`       | `log_group` (required), `minutes` (default 60), `limit` (default 100, max 1000), `filter` (CloudWatch filter pattern) | `{ logGroup, minutes, count, events: [{ timestamp, message }] }` |
+
+Example: http://localhost:3000/logs?log_group=/aws/lambda/logsenseai-hello&minutes=15&filter=ERROR
+
+`/logs` returns the **earliest** `limit` events in the time range. If the limit is
+reached, narrow the range to see the latest events.
+
 ## Run tests
 
 ```powershell
 .venv\Scripts\python -m pytest
 ```
 
+The tests mock AWS, so they need no AWS login.
+
 ## Deploy to AWS
 
-1. Backend (Lambdas, API) and the Amplify app:
+1. Deploy the backend (Lambdas, API) and the Amplify app:
    ```powershell
    cd terraform
    terraform init      # first time only
@@ -59,27 +121,43 @@ Open http://localhost:5173. Press Ctrl+C in each terminal to stop.
    cd ..
    ```
 
-2. Frontend (build, zip, upload to Amplify). Run from the project root:
+2. Deploy the frontend. Run this from the project root:
    ```powershell
-   Remove-Item Env:AWS_ACCESS_KEY_ID, Env:AWS_SECRET_ACCESS_KEY -ErrorAction SilentlyContinue
-   $env:AWS_PROFILE = "logSenseProject"
-
-   cd frontend
-   npm run build
-   cd dist; tar -a -cf ..\dist.zip *; cd ..\..
-
-   $appId = terraform -chdir=terraform output -raw dashboard_app_id
-   $job = aws amplify create-deployment --app-id $appId --branch-name main | ConvertFrom-Json
-   curl.exe -T frontend\dist.zip $job.zipUploadUrl
-   aws amplify start-deployment --app-id $appId --branch-name main --job-id $job.jobId
+   .\scripts\deploy_frontend.ps1
    ```
+   It builds the dashboard, zips it, uploads it to Amplify, waits for the deployment
+   to finish and prints the dashboard URL. Run it again after every frontend change.
+   To use a different AWS profile: `.\scripts\deploy_frontend.ps1 -AwsProfile myProfile`.
 
-3. Wait until this prints `"SUCCEED"`, then open the URL from
-   `terraform -chdir=terraform output -raw dashboard_url`:
-   ```powershell
-   aws amplify get-job --app-id $appId --branch-name main --job-id $job.jobId --query job.summary.status
-   ```
+Terraform outputs:
+
+| Output             | Meaning                              |
+|--------------------|--------------------------------------|
+| `api_url`          | API Gateway URL                      |
+| `dashboard_app_id` | Amplify app ID (used by the deploy script) |
+| `dashboard_url`    | Public URL of the dashboard          |
 
 To delete everything from AWS: `cd terraform; terraform destroy`.
 
-**Note:** there is no login. Anyone with the dashboard URL can read your logs.
+## Adding a new Lambda function
+
+1. Create `functions/<name>/app.py` with a `lambda_handler(event, context)` function.
+2. Add it to `local.functions` in `terraform/main.tf`, with its route and the AWS
+   permissions it needs.
+3. Add its route to `ROUTES` in `scripts/local_api.py`.
+4. Add tests in `tests/test_<name>.py`, then run `terraform apply`.
+
+## Troubleshooting
+
+- **"API returned HTTP 500 without JSON. Is the API running?"**: start
+  `scripts\local_api.py` in another terminal.
+- **AWS credential errors**: run `aws login --profile logSenseProject` again. Old
+  `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` variables override the profile, so remove them.
+- **"running scripts is disabled" when activating `.venv`**: run
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or call
+  `.venv\Scripts\python` directly as shown above.
+
+## Security note
+
+The dashboard has **no login**. Anyone with the dashboard URL or API URL can read your
+logs. Don't share the URLs, and run `terraform destroy` when you no longer need them.
