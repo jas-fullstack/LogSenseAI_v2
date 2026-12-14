@@ -18,7 +18,7 @@ __pycache__/
 *.tfstate.*
 *.tfplan
 crash.log
-terraform/hello.zip
+terraform/build/
 
 # AWS SAM build output
 .aws-sam/
@@ -27,3 +27,9 @@ terraform/hello.zip
 .DS_Store
 .vscode/
 .idea/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local
+frontend/dist.zip

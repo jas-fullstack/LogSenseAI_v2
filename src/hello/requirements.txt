@@ -1,1 +1,0 @@
-# Runtime dependencies for the hello function (none yet; boto3 is provided by Lambda)
