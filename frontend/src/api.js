@@ -9,12 +9,14 @@ export function setAccessToken(token) {
   accessToken = token;
 }
 
-async function getJson(path, params) {
+// Sends a request and returns the JSON reply. `method` is "GET" or "POST";
+// `params` always go in the query string (?a=1&b=2).
+async function requestJson(method, path, params) {
   const query = new URLSearchParams(
     Object.entries(params).filter(([, value]) => value !== undefined && value !== ""),
   );
   const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
-  const response = await fetch(`/api${path}?${query}`, { headers });
+  const response = await fetch(`/api${path}?${query}`, { method, headers });
   if (response.status === 401) {
     throw new Error("Your session has expired. Sign out and sign in again.");
   }
@@ -30,6 +32,9 @@ async function getJson(path, params) {
   return body;
 }
 
+const getJson = (path, params) => requestJson("GET", path, params);
+const postJson = (path, params) => requestJson("POST", path, params);
+
 // GET /log-groups -> { count, logGroups: [{ name, arn, createdAt, retentionInDays, storedBytes }] }
 export function listLogGroups({ prefix, limit = 1000 } = {}) {
   return getJson("/log-groups", { prefix, limit });
@@ -38,4 +43,14 @@ export function listLogGroups({ prefix, limit = 1000 } = {}) {
 // GET /logs -> { logGroup, minutes, count, events: [{ timestamp, logStream, message }] }
 export function readLogs({ logGroup, minutes, limit, filter }) {
   return getJson("/logs", { log_group: logGroup, minutes, limit, filter });
+}
+
+// POST /simulate-errors (no type) -> { types: { handled: "description", ... } }
+export function listErrorTypes() {
+  return postJson("/simulate-errors", {});
+}
+
+// POST /simulate-errors?type=handled -> the function's reply (throws if it returned an error)
+export function simulateError(type) {
+  return postJson("/simulate-errors", { type });
 }

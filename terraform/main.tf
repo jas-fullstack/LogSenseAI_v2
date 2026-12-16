@@ -25,6 +25,10 @@ locals {
       route   = "GET /logs"
       actions = ["logs:FilterLogEvents"]
     }
+    simulate_errors = {
+      route   = "POST /simulate-errors"
+      actions = []
+    }
   }
 }
 

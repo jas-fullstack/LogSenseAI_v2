@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "react-oidc-context";
-import { listLogGroups, readLogs, setAccessToken } from "./api.js";
+import { listLogGroups, readLogs, setAccessToken, simulateError } from "./api.js";
 
 const TIME_RANGES = [
   { label: "Last 15 minutes", minutes: 15 },
@@ -189,6 +189,118 @@ function LogViewer({ logGroup }) {
   );
 }
 
+const SIMULATOR_LOG_GROUP = "/aws/lambda/logsenseai-simulate-errors";
+
+// The error buttons, fixed in the UI. `type` must match a type in
+// functions/simulate_errors/app.py (ERROR_TYPES).
+const ERROR_BUTTONS = [
+  {
+    type: "handled",
+    name: "ZeroDivisionError",
+    label: "Handled exception",
+    description: "Catches a divide-by-zero, logs it as ERROR and returns HTTP 500.",
+    expect: "HTTP 500 · [ERROR] + traceback",
+  },
+  {
+    type: "unhandled",
+    name: "ValueError",
+    label: "Unhandled crash",
+    description: "Raises an exception that nothing catches, so the Lambda crashes.",
+    expect: "HTTP 500 · Lambda logs the traceback",
+  },
+  {
+    type: "validation",
+    name: "ValidationError",
+    label: "Bad input",
+    description: "Rejects an invalid quantity with HTTP 400 and logs a WARNING.",
+    expect: "HTTP 400 · [WARNING]",
+  },
+  {
+    type: "permission",
+    name: "AccessDenied",
+    label: "Missing IAM permission",
+    description: "Calls S3, which the Lambda's role is not allowed to use.",
+    expect: "HTTP 500 · [ERROR] AccessDenied",
+  },
+  {
+    type: "timeout",
+    name: "Task timed out",
+    label: "Lambda timeout",
+    description: "Runs longer than the function's 10-second time limit.",
+    expect: "Fails after ~10 s · 'Task timed out'",
+  },
+  {
+    type: "warning",
+    name: "Warning",
+    label: "Warning only",
+    description: "Succeeds, but logs a WARNING about disk usage.",
+    expect: "HTTP 200 · [WARNING]",
+  },
+];
+
+// One card per error. Clicking "Generate error" calls the simulate_errors Lambda, which fails
+// on purpose, so there are real errors in CloudWatch to look at.
+function ErrorSimulator({ onViewLogs, onGenerated }) {
+  const [running, setRunning] = useState("");
+  const [lastResult, setLastResult] = useState({}); // type -> { ok, text, seconds, at }
+
+  const generate = async (type) => {
+    setRunning(type);
+    const started = Date.now();
+    let outcome;
+    try {
+      const body = await simulateError(type);
+      outcome = { ok: true, text: body.message ?? JSON.stringify(body) };
+    } catch (e) {
+      outcome = { ok: false, text: e.message };
+    }
+    const seconds = ((Date.now() - started) / 1000).toFixed(1);
+    setLastResult((prev) => ({ ...prev, [type]: { ...outcome, seconds, at: new Date().toLocaleTimeString() } }));
+    setRunning("");
+    onGenerated(); // refresh the sidebar so the log group shows up
+  };
+
+  return (
+    <section className="simulator">
+      <header className="simulator-header">
+        <div>
+          <h1>Error simulator</h1>
+          <p className="muted">
+            Each card makes the <code>simulate_errors</code> Lambda fail in a different way. The errors are written
+            to the log group <code>{SIMULATOR_LOG_GROUP}</code>, which appears in the sidebar within about 10
+            seconds.
+          </p>
+        </div>
+        <button onClick={() => onViewLogs(SIMULATOR_LOG_GROUP)}>View its logs →</button>
+      </header>
+
+      <div className="error-cards">
+        {ERROR_BUTTONS.map(({ type, name, label, description, expect }) => {
+          const result = lastResult[type];
+          return (
+            <article key={type} className="error-card">
+              <h3 className="error-name">{name}</h3>
+              <p className="error-label">
+                {label} <code>type={type}</code>
+              </p>
+              <p className="muted">{description}</p>
+              <p className="error-expect">Expect: {expect}</p>
+              <button className="primary" onClick={() => generate(type)} disabled={running !== ""}>
+                {running === type ? "Generating…" : "Generate error"}
+              </button>
+              {result && (
+                <p className={result.ok ? "card-result ok" : "card-result fail"}>
+                  {result.at} · {result.seconds}s · {result.text}
+                </p>
+              )}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function UserBar({ email, onSignOut }) {
   return (
     <div className="user-bar">
@@ -203,6 +315,7 @@ function UserBar({ email, onSignOut }) {
 function Dashboard({ email, onSignOut }) {
   const [groups, setGroups] = useState([]);
   const [selected, setSelected] = useState("");
+  const [tab, setTab] = useState("logs"); // "logs" | "simulator"
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -223,27 +336,57 @@ function Dashboard({ email, onSignOut }) {
     loadGroups();
   }, [loadGroups]);
 
+  // After an error is generated, reload the log groups a few times: CloudWatch needs a few
+  // seconds to create a new log group and to receive the log lines.
+  const refreshTimers = useRef([]);
+  const refreshGroupsSoon = useCallback(() => {
+    refreshTimers.current.forEach(clearTimeout);
+    refreshTimers.current = [3_000, 10_000].map((ms) => setTimeout(loadGroups, ms));
+  }, [loadGroups]);
+  useEffect(() => () => refreshTimers.current.forEach(clearTimeout), []);
+
+  // Picking a log group (sidebar or "View its logs") always shows the Logs tab.
+  const showLogGroup = (name) => {
+    setSelected(name);
+    setTab("logs");
+  };
+
   return (
     <div className="app">
       <LogGroupList
         groups={groups}
         selected={selected}
-        onSelect={setSelected}
+        onSelect={showLogGroup}
         loading={loading}
         error={error}
         onRefresh={loadGroups}
         footer={<UserBar email={email} onSignOut={onSignOut} />}
       />
       <main>
-        {selected ? (
-          // key resets filters and results when switching groups
-          <LogViewer key={selected} logGroup={selected} />
-        ) : (
-          <div className="placeholder">
-            <h1>LogSenseAI</h1>
-            <p className="muted">Select a log group on the left to see its logs.</p>
-          </div>
-        )}
+        <nav className="tabs">
+          <button className={tab === "logs" ? "tab active" : "tab"} onClick={() => setTab("logs")}>
+            Logs
+          </button>
+          <button className={tab === "simulator" ? "tab active" : "tab"} onClick={() => setTab("simulator")}>
+            Error simulator
+          </button>
+        </nav>
+        <div className="tab-content">
+          {tab === "simulator" ? (
+            <ErrorSimulator onViewLogs={showLogGroup} onGenerated={refreshGroupsSoon} />
+          ) : selected ? (
+            // key resets filters and results when switching groups
+            <LogViewer key={selected} logGroup={selected} />
+          ) : (
+            <div className="placeholder">
+              <h1>LogSenseAI</h1>
+              <p className="muted">
+                Select a log group on the left to see its logs, or open the <strong>Error simulator</strong> tab to
+                create some errors.
+              </p>
+            </div>
+          )}
+        </div>
       </main>
     </div>
   );

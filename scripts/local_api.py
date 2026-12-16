@@ -17,12 +17,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "functions"))
 import hello.app
 import list_log_groups.app
 import read_application_logs.app
+import simulate_errors.app
 
 # Same routes as in terraform/main.tf.
 ROUTES = {
     "/hello": hello.app.lambda_handler,
     "/log-groups": list_log_groups.app.lambda_handler,
     "/logs": read_application_logs.app.lambda_handler,
+    "/simulate-errors": simulate_errors.app.lambda_handler,  # POST in terraform/main.tf
 }
 
 
@@ -46,6 +48,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.end_headers()
         self.wfile.write(body.encode())
+
+    # POST is handled the same way (parameters come from the query string),
+    # e.g. POST /simulate-errors?type=handled
+    do_POST = do_GET
 
 
 print("Backend running on http://localhost:3000  (Ctrl+C to stop)")
