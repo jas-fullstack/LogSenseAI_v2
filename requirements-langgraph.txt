@@ -1,0 +1,3 @@
+# Only for scripts/langgraph_demo.py (local learning demo, not deployed)
+langgraph==1.3.3
+langchain-aws==1.10.3

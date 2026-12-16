@@ -139,6 +139,21 @@ Terraform outputs:
 
 To delete everything from AWS: `cd terraform; terraform destroy`.
 
+## LangGraph demo (local, for learning)
+
+[scripts/langgraph_demo.py](scripts/langgraph_demo.py) fetches a log group's recent logs,
+asks Claude Haiku 5.5 on Amazon Bedrock to analyse them, and, only if it finds errors,
+asks it for fixes. It runs on your machine and is not deployed.
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements-langgraph.txt
+$env:AWS_PROFILE = "logSenseProject"
+.venv\Scripts\python scripts\langgraph_demo.py --log-group /aws/lambda/logsenseai-hello --minutes 1440
+.venv\Scripts\python scripts\langgraph_demo.py --log-group /aws/lambda/logsenseai-hello --show-graph   # print the graph
+```
+
+Your AWS account must be allowed to call Amazon Bedrock models.
+
 ## Adding a new Lambda function
 
 1. Create `functions/<name>/app.py` with a `lambda_handler(event, context)` function.
