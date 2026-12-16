@@ -104,6 +104,10 @@ resource "aws_apigatewayv2_route" "fn" {
   api_id    = aws_apigatewayv2_api.api.id
   route_key = each.value.route
   target    = "integrations/${aws_apigatewayv2_integration.fn[each.key].id}"
+
+  # Require a valid Cognito login token (see auth.tf).
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
 }
 
 # Allow the API to call each Lambda.
@@ -146,5 +150,5 @@ output "dashboard_app_id" {
 }
 
 output "dashboard_url" {
-  value = "https://main.${aws_amplify_app.dashboard.default_domain}"
+  value = local.dashboard_url # defined in auth.tf
 }

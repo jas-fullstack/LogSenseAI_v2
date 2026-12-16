@@ -1,11 +1,23 @@
 // Thin wrappers around the LogSenseAI API (see functions/ and terraform/).
 // Requests go to /api/*, which vite.config.js forwards to the real API.
+// Every request carries the Cognito access token; API Gateway rejects requests without one.
+
+let accessToken;
+
+// Called by App.jsx whenever the signed-in user (or their renewed token) changes.
+export function setAccessToken(token) {
+  accessToken = token;
+}
 
 async function getJson(path, params) {
   const query = new URLSearchParams(
     Object.entries(params).filter(([, value]) => value !== undefined && value !== ""),
   );
-  const response = await fetch(`/api${path}?${query}`);
+  const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+  const response = await fetch(`/api${path}?${query}`, { headers });
+  if (response.status === 401) {
+    throw new Error("Your session has expired. Sign out and sign in again.");
+  }
   let body;
   try {
     body = await response.json();

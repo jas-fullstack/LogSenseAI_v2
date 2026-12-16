@@ -21,6 +21,19 @@ function Invoke-Checked([scriptblock]$Command, [string]$What) {
 Remove-Item Env:AWS_ACCESS_KEY_ID, Env:AWS_SECRET_ACCESS_KEY, Env:AWS_SESSION_TOKEN -ErrorAction SilentlyContinue
 $env:AWS_PROFILE = $AwsProfile
 
+function Get-TfOutput([string]$Name) {
+    Invoke-Checked { terraform -chdir="$root\terraform" output -raw $Name } "terraform output $Name"
+}
+
+$appId = Get-TfOutput dashboard_app_id
+$url   = Get-TfOutput dashboard_url
+
+# Cognito login settings. Vite bakes VITE_* variables into the build
+# (these take priority over frontend/.env.local).
+$env:VITE_COGNITO_AUTHORITY = Get-TfOutput cognito_authority
+$env:VITE_COGNITO_CLIENT_ID = Get-TfOutput cognito_client_id
+$env:VITE_COGNITO_DOMAIN    = Get-TfOutput cognito_domain
+
 Write-Host "==> Building frontend"
 Push-Location $frontend
 try {
@@ -34,9 +47,6 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Creating dist.zip failed." }
     } finally { Pop-Location }
 } finally { Pop-Location }
-
-$appId = Invoke-Checked { terraform -chdir="$root\terraform" output -raw dashboard_app_id } "terraform output"
-$url   = Invoke-Checked { terraform -chdir="$root\terraform" output -raw dashboard_url } "terraform output"
 
 Write-Host "==> Uploading to Amplify app $appId ($Branch)"
 $job = Invoke-Checked { aws amplify create-deployment --app-id $appId --branch-name $Branch } "create-deployment" |

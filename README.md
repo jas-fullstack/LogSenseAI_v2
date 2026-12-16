@@ -22,10 +22,11 @@ Browser -> React dashboard (Amplify) -> /api/* -> API Gateway -> Lambda function
 | Part      | Technology                                   |
 |-----------|----------------------------------------------|
 | Backend   | Python 3.13 AWS Lambda functions, boto3      |
+| Login     | Amazon Cognito (hosted sign-in page)         |
 | API       | Amazon API Gateway (HTTP API)                |
 | Frontend  | React 19 + Vite 6                            |
 | Hosting   | AWS Amplify Hosting                          |
-| Infra     | Terraform (one file: `terraform/main.tf`)    |
+| Infra     | Terraform (`terraform/`)                     |
 | Tests     | pytest                                       |
 
 ## Project layout
@@ -40,7 +41,8 @@ frontend/                       React dashboard (Vite)
   src/api.js                    calls to the API
   vite.config.js                dev server; forwards /api/* to the backend
 scripts/local_api.py            runs the functions locally on port 3000
-terraform/main.tf               all AWS resources (Lambdas, IAM, API Gateway, Amplify)
+terraform/main.tf               Lambdas, IAM, API Gateway, Amplify
+terraform/auth.tf               Cognito login (user pool, API authorizer)
 tests/                          Python tests (pytest)
 ```
 
@@ -72,11 +74,14 @@ Terminal 1, the backend (http://localhost:3000):
 
 Terminal 2, the frontend (http://localhost:5173):
 ```powershell
+.\scripts\write_frontend_env.ps1   # first time, and after Cognito changes: writes frontend\.env.local
 cd frontend
 npm run dev
 ```
 
-Open http://localhost:5173. Press Ctrl+C in each terminal to stop.
+Open http://localhost:5173 and sign in with a Cognito user (see [Users and login](#users-and-login)).
+Press Ctrl+C in each terminal to stop. The login needs the Cognito resources from
+`terraform apply`. The local backend itself doesn't check logins: it only listens on your PC.
 
 The local backend runs the same Lambda code against your **real** AWS account, so you
 see real log groups.
@@ -100,6 +105,9 @@ Every endpoint is a `GET` request that returns JSON.
 
 Example: http://localhost:3000/logs?log_group=/aws/lambda/logsenseai-hello&minutes=15&filter=ERROR
 
+The deployed API needs a Cognito login token: `Authorization: Bearer <access token>`. Without one it
+returns HTTP 401. The local backend (port 3000) doesn't check tokens.
+
 `/logs` returns the **earliest** `limit` events in the time range. If the limit is
 reached, narrow the range to see the latest events.
 
@@ -113,7 +121,7 @@ The tests mock AWS, so they need no AWS login.
 
 ## Deploy to AWS
 
-1. Deploy the backend (Lambdas, API) and the Amplify app:
+1. Deploy the backend (Lambdas, API, Cognito login) and the Amplify app:
    ```powershell
    cd terraform
    terraform init      # first time only
@@ -128,6 +136,29 @@ The tests mock AWS, so they need no AWS login.
    It builds the dashboard, zips it, uploads it to Amplify, waits for the deployment
    to finish and prints the dashboard URL. Run it again after every frontend change.
    To use a different AWS profile: `.\scripts\deploy_frontend.ps1 -AwsProfile myProfile`.
+
+3. Create a user (first time only), see [Users and login](#users-and-login).
+
+## Users and login
+
+The dashboard and the API need a sign-in through Amazon Cognito
+([terraform/auth.tf](terraform/auth.tf)). There is no public sign-up: you add users yourself.
+
+```powershell
+$pool = terraform -chdir=terraform output -raw cognito_user_pool_id
+aws cognito-idp admin-create-user --user-pool-id $pool --username you@example.com `
+  --user-attributes Name=email,Value=you@example.com Name=email_verified,Value=true
+```
+
+The user gets an email with a temporary password and must choose a new one (at least 12
+characters, with upper case, lower case and a number) at first sign-in.
+
+- Remove a user: `aws cognito-idp admin-delete-user --user-pool-id $pool --username you@example.com`
+- List users: `aws cognito-idp list-users --user-pool-id $pool --query "Users[].Username"`
+
+How it works: the dashboard sends you to Cognito's sign-in page, which sends you back with
+a token. Every `/api` request carries that token, and API Gateway rejects requests without
+a valid one (HTTP 401) before any Lambda runs.
 
 Terraform outputs:
 
@@ -174,5 +205,6 @@ Your AWS account must be allowed to call Amazon Bedrock models.
 
 ## Security note
 
-The dashboard has **no login**. Anyone with the dashboard URL or API URL can read your
-logs. Don't share the URLs, and run `terraform destroy` when you no longer need them.
+Only Cognito users you create can open the dashboard or call the API. Anyone who signs
+in can read **all** log groups in the account, so add only people you trust. Run
+`terraform destroy` when you no longer need the project.

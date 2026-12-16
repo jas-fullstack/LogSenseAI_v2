@@ -118,6 +118,10 @@ resource "aws_apigatewayv2_route" "hello" {
   api_id    = aws_apigatewayv2_api.api.id
   route_key = "GET /hello"
   target    = "integrations/${aws_apigatewayv2_integration.hello.id}"
+
+  # Require a valid Cognito login token (see the LOGIN section below)
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
 }
 
 # Let API Gateway call this function
@@ -190,6 +194,10 @@ resource "aws_apigatewayv2_route" "list_log_groups" {
   api_id    = aws_apigatewayv2_api.api.id
   route_key = "GET /log-groups"
   target    = "integrations/${aws_apigatewayv2_integration.list_log_groups.id}"
+
+  # Require a valid Cognito login token (see the LOGIN section below)
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
 }
 
 resource "aws_lambda_permission" "list_log_groups_api" {
@@ -261,6 +269,10 @@ resource "aws_apigatewayv2_route" "read_application_logs" {
   api_id    = aws_apigatewayv2_api.api.id
   route_key = "GET /logs"
   target    = "integrations/${aws_apigatewayv2_integration.read_application_logs.id}"
+
+  # Require a valid Cognito login token (see the LOGIN section below)
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
 }
 
 resource "aws_lambda_permission" "read_application_logs_api" {
@@ -292,6 +304,71 @@ resource "aws_amplify_branch" "main" {
   app_id      = aws_amplify_app.dashboard.id
   branch_name = "main"
   stage       = "PRODUCTION"
+}
+
+
+# =====================================================================
+# LOGIN: Amazon Cognito
+#
+#   dashboard -> Cognito login page -> back to dashboard with a token
+#   -> each /api call sends "Authorization: Bearer <token>"
+#   -> API Gateway checks the token BEFORE any Lambda runs
+# =====================================================================
+
+data "aws_caller_identity" "me" {} # your account ID, used for a unique domain
+
+# The list of users. Only an admin can add users (no "Sign up" link).
+resource "aws_cognito_user_pool" "users" {
+  name                     = "logsenseai-users"
+  username_attributes      = ["email"]
+  auto_verified_attributes = ["email"]
+
+  admin_create_user_config {
+    allow_admin_create_user_only = true
+  }
+
+  password_policy {
+    minimum_length    = 12
+    require_lowercase = true
+    require_uppercase = true
+    require_numbers   = true
+    require_symbols   = false
+  }
+}
+
+# The hosted login page: https://logsenseai-<account id>.auth.ap-southeast-2.amazoncognito.com
+resource "aws_cognito_user_pool_domain" "login" {
+  domain       = "logsenseai-${data.aws_caller_identity.me.account_id}"
+  user_pool_id = aws_cognito_user_pool.users.id
+}
+
+# The dashboard, registered as an app that may sign users in.
+resource "aws_cognito_user_pool_client" "dashboard" {
+  name         = "logsenseai-dashboard"
+  user_pool_id = aws_cognito_user_pool.users.id
+
+  generate_secret                      = false # browser apps can't keep secrets
+  allowed_oauth_flows_user_pool_client = true
+  allowed_oauth_flows                  = ["code"]
+  allowed_oauth_scopes                 = ["openid", "email", "profile"]
+  supported_identity_providers         = ["COGNITO"]
+
+  # Where Cognito may send the browser back to
+  callback_urls = ["https://main.${aws_amplify_app.dashboard.default_domain}", "http://localhost:5173"]
+  logout_urls   = ["https://main.${aws_amplify_app.dashboard.default_domain}", "http://localhost:5173"]
+}
+
+# The "guard" in front of every API route (used by the 3 routes above)
+resource "aws_apigatewayv2_authorizer" "cognito" {
+  api_id           = aws_apigatewayv2_api.api.id
+  name             = "cognito"
+  authorizer_type  = "JWT"
+  identity_sources = ["$request.header.Authorization"]
+
+  jwt_configuration {
+    issuer   = "https://${aws_cognito_user_pool.users.endpoint}"
+    audience = [aws_cognito_user_pool_client.dashboard.id]
+  }
 }
 
 

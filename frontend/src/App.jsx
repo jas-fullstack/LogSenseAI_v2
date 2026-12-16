@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { listLogGroups, readLogs } from "./api.js";
+import { useAuth } from "react-oidc-context";
+import { listLogGroups, readLogs, setAccessToken } from "./api.js";
 
 const TIME_RANGES = [
   { label: "Last 15 minutes", minutes: 15 },
@@ -25,7 +26,7 @@ function levelOf(message) {
   return "info";
 }
 
-function LogGroupList({ groups, selected, onSelect, loading, error, onRefresh }) {
+function LogGroupList({ groups, selected, onSelect, loading, error, onRefresh, footer }) {
   const [search, setSearch] = useState("");
   const visible = useMemo(
     () => groups.filter((g) => g.name.toLowerCase().includes(search.toLowerCase())),
@@ -66,6 +67,7 @@ function LogGroupList({ groups, selected, onSelect, loading, error, onRefresh })
           </li>
         ))}
       </ul>
+      {footer}
     </aside>
   );
 }
@@ -187,7 +189,18 @@ function LogViewer({ logGroup }) {
   );
 }
 
-export default function App() {
+function UserBar({ email, onSignOut }) {
+  return (
+    <div className="user-bar">
+      <span className="user-email" title={email}>
+        {email}
+      </span>
+      <button onClick={onSignOut}>Sign out</button>
+    </div>
+  );
+}
+
+function Dashboard({ email, onSignOut }) {
   const [groups, setGroups] = useState([]);
   const [selected, setSelected] = useState("");
   const [loading, setLoading] = useState(false);
@@ -219,6 +232,7 @@ export default function App() {
         loading={loading}
         error={error}
         onRefresh={loadGroups}
+        footer={<UserBar email={email} onSignOut={onSignOut} />}
       />
       <main>
         {selected ? (
@@ -231,6 +245,43 @@ export default function App() {
           </div>
         )}
       </main>
+    </div>
+  );
+}
+
+// Sign-in gate: only signed-in users see the dashboard.
+export default function App() {
+  const auth = useAuth();
+
+  // Keep the API client's token in step with the current (possibly renewed) login.
+  setAccessToken(auth.user?.access_token);
+
+  const signOut = () => {
+    const domain = import.meta.env.VITE_COGNITO_DOMAIN;
+    const clientId = import.meta.env.VITE_COGNITO_CLIENT_ID;
+    // Forget the tokens here, then end the Cognito session so the next sign-in asks for a password.
+    auth.removeUser();
+    window.location.href =
+      `${domain}/logout?client_id=${encodeURIComponent(clientId)}` +
+      `&logout_uri=${encodeURIComponent(window.location.origin)}`;
+  };
+
+  if (auth.isLoading || auth.activeNavigator) {
+    return <div className="center-screen muted">Signing in…</div>;
+  }
+
+  if (auth.isAuthenticated) {
+    return <Dashboard email={auth.user?.profile?.email ?? ""} onSignOut={signOut} />;
+  }
+
+  return (
+    <div className="center-screen">
+      <h1>LogSenseAI</h1>
+      <p className="muted">Sign in to view your CloudWatch logs.</p>
+      {auth.error && <p className="error">Sign-in failed: {auth.error.message}</p>}
+      <button className="primary" onClick={() => auth.signinRedirect()}>
+        Sign in
+      </button>
     </div>
   );
 }
