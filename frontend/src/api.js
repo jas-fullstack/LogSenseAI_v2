@@ -10,13 +10,18 @@ export function setAccessToken(token) {
 }
 
 // Sends a request and returns the JSON reply. `method` is "GET" or "POST";
-// `params` always go in the query string (?a=1&b=2).
-async function requestJson(method, path, params) {
+// `params` go in the query string (?a=1&b=2); `jsonBody` (optional) is sent as JSON.
+async function requestJson(method, path, params, jsonBody) {
   const query = new URLSearchParams(
     Object.entries(params).filter(([, value]) => value !== undefined && value !== ""),
   );
   const headers = accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
-  const response = await fetch(`/api${path}?${query}`, { method, headers });
+  if (jsonBody !== undefined) headers["Content-Type"] = "application/json";
+  const response = await fetch(`/api${path}?${query}`, {
+    method,
+    headers,
+    body: jsonBody === undefined ? undefined : JSON.stringify(jsonBody),
+  });
   if (response.status === 401) {
     throw new Error("Your session has expired. Sign out and sign in again.");
   }
@@ -53,4 +58,10 @@ export function listErrorTypes() {
 // POST /simulate-errors?type=handled -> the function's reply (throws if it returned an error)
 export function simulateError(type) {
   return postJson("/simulate-errors", { type });
+}
+
+// POST /analyze  body: { logGroup, timestamp, message }
+// -> { summary, severity, errorType, rootCause, solution: [...], codeFix, codeSnippet, cached }
+export function analyzeLog({ logGroup, timestamp, message }) {
+  return requestJson("POST", "/analyze", {}, { logGroup, timestamp, message });
 }

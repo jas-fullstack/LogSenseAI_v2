@@ -17,14 +17,16 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "functions"))
 import hello.app
 import list_log_groups.app
 import read_application_logs.app
+import analyze_logs.app
 import simulate_errors.app
 
-# Same routes as in terraform/main.tf.
+# Same routes as in terraform/main.tf and terraform/analyze.tf.
 ROUTES = {
     "/hello": hello.app.lambda_handler,
     "/log-groups": list_log_groups.app.lambda_handler,
     "/logs": read_application_logs.app.lambda_handler,
     "/simulate-errors": simulate_errors.app.lambda_handler,  # POST in terraform/main.tf
+    "/analyze": analyze_logs.app.lambda_handler,  # POST, see terraform/analyze.tf
 }
 
 
@@ -36,7 +38,11 @@ class Handler(BaseHTTPRequestHandler):
         if handler is None:
             status, body = 404, json.dumps({"error": "not found"})
         else:
-            event = {"queryStringParameters": dict(parse_qsl(url.query)) or None}
+            length = int(self.headers.get("Content-Length") or 0)  # request body (POST)
+            event = {
+                "queryStringParameters": dict(parse_qsl(url.query)) or None,
+                "body": self.rfile.read(length).decode() if length else None,
+            }
             try:
                 response = handler(event, None)
                 status, body = response["statusCode"], response["body"]

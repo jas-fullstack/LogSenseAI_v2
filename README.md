@@ -123,6 +123,7 @@ The tests mock AWS, so they need no AWS login.
 
 1. Deploy the backend (Lambdas, API, Cognito login) and the Amplify app:
    ```powershell
+   .\scripts\build_layer.ps1   # first time, and after changing the anthropic version
    cd terraform
    terraform init      # first time only
    terraform apply     # type yes
@@ -169,6 +170,42 @@ Terraform outputs:
 | `dashboard_url`    | Public URL of the dashboard          |
 
 To delete everything from AWS: `cd terraform; terraform destroy`.
+
+## AI log analysis
+
+Each log line has an **Analyze with AI** button. It opens a popup that sends the line to
+`POST /analyze` ([functions/analyze_logs/app.py](functions/analyze_logs/app.py),
+[terraform/analyze.tf](terraform/analyze.tf)). The Lambda adds nearby log lines and, for Lambda
+tracebacks, the code around the error, then asks **Claude Haiku 5.5** for a summary, root
+cause, fix steps and a code fix.
+
+### Where the API key goes
+
+The Anthropic API key is stored in **AWS SSM Parameter Store** as an encrypted `SecureString`
+named `/logsenseai/anthropic-api-key` (free). It is never in code, Git or Terraform. Only the
+analysis Lambda may read it.
+
+1. Create a key at https://console.anthropic.com (**API Keys**), after adding credit under **Billing**.
+2. Store it. Run this in your own terminal; it asks for the key without showing it:
+   ```powershell
+   $secure = Read-Host "Paste your Anthropic API key" -AsSecureString
+   $key = [System.Net.NetworkCredential]::new("", $secure).Password
+   aws ssm put-parameter --name /logsenseai/anthropic-api-key --type SecureString `
+     --value $key --overwrite --region ap-southeast-2 --profile logSenseProject
+   Remove-Variable key, secure
+   ```
+3. If you **change** the key later, running Lambda instances keep the old one for a while.
+   To switch right away, restart them:
+   `aws lambda update-function-configuration --function-name logsenseai-analyze-logs --description "key changed" --region ap-southeast-2`
+
+### Cost
+
+Haiku 5.5 costs $0.10 per million input tokens and $0.50 per million output tokens. Each
+request is capped at about 3,000 input tokens and 1,500 output tokens, so one analysis costs
+at most about **$0.001** (about 1,000 analyses per $1). Analysing the same line again returns
+the saved answer at no cost (shown as "saved answer · no AI cost"). The Lambda logs the cost
+of each call: `aws logs tail /aws/lambda/logsenseai-analyze-logs --since 1h --region ap-southeast-2`.
+To put a hard ceiling on spending, set a spend limit for your organization in the Anthropic Console.
 
 ## LangGraph demo (local, for learning)
 

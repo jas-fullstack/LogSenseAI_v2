@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "react-oidc-context";
-import { listLogGroups, readLogs, setAccessToken, simulateError } from "./api.js";
+import { analyzeLog, listLogGroups, readLogs, setAccessToken, simulateError } from "./api.js";
 
 const TIME_RANGES = [
   { label: "Last 15 minutes", minutes: 15 },
@@ -72,6 +72,104 @@ function LogGroupList({ groups, selected, onSelect, loading, error, onRefresh, f
   );
 }
 
+// The AI's answer, shown inside the popup.
+function AnalysisResult({ analysis }) {
+  return (
+    <>
+      <section>
+        <h3>
+          Summary <span className={`severity ${analysis.severity}`}>{analysis.severity}</span>
+          {analysis.cached && <span className="muted cached-note">saved answer · no AI cost</span>}
+        </h3>
+        <p>{analysis.summary}</p>
+        {analysis.errorType && (
+          <p className="muted">
+            Error type: <code>{analysis.errorType}</code>
+          </p>
+        )}
+      </section>
+      <section>
+        <h3>Root cause</h3>
+        <p>{analysis.rootCause}</p>
+      </section>
+      <section>
+        <h3>How to fix it</h3>
+        <ol>
+          {analysis.solution.map((step, i) => (
+            <li key={i}>{step}</li>
+          ))}
+        </ol>
+      </section>
+      {analysis.codeFix && (
+        <section>
+          <h3>Suggested code</h3>
+          <pre className="modal-code">{analysis.codeFix}</pre>
+        </section>
+      )}
+      {analysis.codeSnippet && (
+        <details>
+          <summary>Source code the AI looked at</summary>
+          <pre className="modal-code">{analysis.codeSnippet}</pre>
+        </details>
+      )}
+    </>
+  );
+}
+
+// Popup that sends one log event to POST /analyze and shows the result.
+function AnalysisModal({ logGroup, event, onClose }) {
+  const [state, setState] = useState({ loading: true });
+  const started = useRef(false);
+
+  // Call the AI once when the popup opens. (The ref stops React's development
+  // mode, which runs effects twice, from paying for two AI calls.)
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    analyzeLog({ logGroup, timestamp: event.timestamp, message: event.message })
+      .then((analysis) => setState({ analysis }))
+      .catch((e) => setState({ error: e.message }));
+  }, [logGroup, event]);
+
+  // Close with the Escape key.
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="analysis-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="modal-header">
+          <h2 id="analysis-title">AI analysis</h2>
+          <button onClick={onClose} aria-label="Close">
+            ✕
+          </button>
+        </header>
+        <div className="modal-body">
+          <section>
+            <h3>Log event</h3>
+            <p className="muted">
+              {new Date(event.timestamp).toLocaleString()} · {logGroup}
+            </p>
+            <pre className="modal-log">{event.message}</pre>
+          </section>
+          {state.loading && <p className="muted">Analysing with Claude… this takes a few seconds.</p>}
+          {state.error && <p className="error">{state.error}</p>}
+          {state.analysis && <AnalysisResult analysis={state.analysis} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function LogViewer({ logGroup }) {
   const [minutes, setMinutes] = useState(60);
   const [limit, setLimit] = useState(500);
@@ -82,6 +180,7 @@ function LogViewer({ logGroup }) {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [analyzing, setAnalyzing] = useState(null); // the log event shown in the AI popup
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -178,13 +277,19 @@ function LogViewer({ logGroup }) {
           <div key={`${e.timestamp}-${i}`} className={`log-row ${levelOf(e.message)}`}>
             <time title={`${e.timestamp}\n${e.logStream ?? ""}`}>{new Date(e.timestamp).toLocaleString()}</time>
             <pre>{e.message}</pre>
-            <button type="button" className="analyze-btn" title="Analyze this log event with AI">
+            <button
+              type="button"
+              className="analyze-btn"
+              title="Analyze this log event with AI"
+              onClick={() => setAnalyzing(e)}
+            >
               Analyze with AI
             </button>
           </div>
-          
         ))}
       </div>
+
+      {analyzing && <AnalysisModal logGroup={logGroup} event={analyzing} onClose={() => setAnalyzing(null)} />}
     </section>
   );
 }
