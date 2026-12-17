@@ -522,3 +522,165 @@ main {
   font-size: 11px;
   font-weight: normal;
 }
+
+.severity.unknown {
+  background: var(--border);
+  color: var(--text);
+}
+
+/* "Save to knowledge base" footer of the AI popup */
+.modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.modal-footer .error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.saved-note {
+  color: #3fb950;
+}
+
+/* Ask saved logs tab */
+.ask {
+  padding: 16px;
+  max-width: 900px;
+}
+
+.ask-header h1 {
+  font-size: 18px;
+  margin: 0 0 4px;
+}
+
+.ask-header p {
+  margin: 0 0 16px;
+}
+
+.ask-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ask-form textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.ask-form textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.ask-controls {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ask-controls select {
+  min-width: 0;
+  max-width: 60%;
+}
+
+.ask-examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: 13px;
+}
+
+.ask-examples button {
+  font-size: 13px;
+  border-radius: 14px;
+}
+
+.ask-result {
+  margin-top: 20px;
+}
+
+.ask-result section {
+  margin-bottom: 20px;
+}
+
+.ask-result h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.ask-answer {
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+}
+
+.ask-question {
+  margin: 0 0 8px;
+  font-style: italic;
+}
+
+.answer-text {
+  margin: 0;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.match-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.match {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.match p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.match-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.match-number {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.match details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 6px;
+}

@@ -29,6 +29,8 @@ locals {
       route   = "POST /simulate-errors"
       actions = []
     }
+    # The knowledge-base functions (POST /save-logs, POST /ask-logs) are in knowledge.tf:
+    # they need environment variables and a vector index.
   }
 }
 

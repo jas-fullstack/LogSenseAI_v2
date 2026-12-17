@@ -65,3 +65,15 @@ export function simulateError(type) {
 export function analyzeLog({ logGroup, timestamp, message }) {
   return requestJson("POST", "/analyze", {}, { logGroup, timestamp, message });
 }
+
+// POST /save-logs  body: { logGroup, timestamp, logStream, message, analysis (optional) } -> { id, saved }
+// Stores the log event (and the AI's analysis of it) in the vector knowledge base.
+export function saveLog({ logGroup, timestamp, logStream, message, analysis }) {
+  return requestJson("POST", "/save-logs", {}, { logGroup, timestamp, logStream, message, analysis });
+}
+
+// POST /ask-logs  body: { question, logGroup (optional) }
+// -> { answer, aiError, matches: [{ id, score, logGroup, timestamp, severity, errorType, message, analysis }] }
+export function askLogs({ question, logGroup }) {
+  return requestJson("POST", "/ask-logs", {}, { question, logGroup: logGroup || undefined });
+}

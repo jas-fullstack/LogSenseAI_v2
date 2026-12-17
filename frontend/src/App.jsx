@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "react-oidc-context";
-import { analyzeLog, listLogGroups, readLogs, setAccessToken, simulateError } from "./api.js";
+import { analyzeLog, askLogs, listLogGroups, readLogs, saveLog, setAccessToken, simulateError } from "./api.js";
 
 const TIME_RANGES = [
   { label: "Last 15 minutes", minutes: 15 },
@@ -165,8 +165,54 @@ function AnalysisModal({ logGroup, event, onClose }) {
           {state.error && <p className="error">{state.error}</p>}
           {state.analysis && <AnalysisResult analysis={state.analysis} />}
         </div>
+        {!state.loading && (
+          <SaveToKnowledgeBase logGroup={logGroup} event={event} analysis={state.analysis} />
+        )}
       </div>
     </div>
+  );
+}
+
+// Footer of the AI popup: stores the log event, and the AI's analysis if there is one, so it
+// can be found later in the "Ask saved logs" tab.
+function SaveToKnowledgeBase({ logGroup, event, analysis }) {
+  const [status, setStatus] = useState("idle"); // "idle" | "saving" | "saved" | "failed"
+  const [error, setError] = useState("");
+
+  const save = async () => {
+    setStatus("saving");
+    setError("");
+    try {
+      await saveLog({
+        logGroup,
+        timestamp: event.timestamp,
+        logStream: event.logStream,
+        message: event.message,
+        analysis,
+      });
+      setStatus("saved");
+    } catch (e) {
+      setError(e.message);
+      setStatus("failed");
+    }
+  };
+
+  return (
+    <footer className="modal-footer">
+      {status === "saved" ? (
+        <span className="saved-note">✓ Saved. Ask about it in the "Ask saved logs" tab.</span>
+      ) : (
+        <>
+          <span className="muted">
+            {analysis ? "Keep this event and its analysis for later questions." : "Keep this event for later questions."}
+          </span>
+          <button className="primary" onClick={save} disabled={status === "saving"}>
+            {status === "saving" ? "Saving…" : "Save to knowledge base"}
+          </button>
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+    </footer>
   );
 }
 
@@ -406,6 +452,148 @@ function ErrorSimulator({ onViewLogs, onGenerated }) {
   );
 }
 
+const EXAMPLE_QUESTIONS = [
+  "Which errors have I saved, and how do I fix them?",
+  "Why did the order average fail?",
+  "Are there any permission problems?",
+];
+
+// Ask a question in plain language: POST /ask-logs finds the saved log events closest in
+// meaning and Claude answers from them, citing them as [1], [2], ...
+function AskSavedLogs({ groups }) {
+  const [question, setQuestion] = useState("");
+  const [logGroup, setLogGroup] = useState(""); // "" = all log groups
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState(null); // { question, answer, aiError, matches }
+
+  const ask = async (text) => {
+    const q = text.trim();
+    if (!q || loading) return;
+    setQuestion(q);
+    setLoading(true);
+    setError("");
+    try {
+      setResult({ question: q, ...(await askLogs({ question: q, logGroup })) });
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <section className="ask">
+      <header className="ask-header">
+        <h1>Ask saved logs</h1>
+        <p className="muted">
+          Ask about the log events you saved with <strong>Save to knowledge base</strong> (in the AI popup). The
+          closest saved events are found by meaning, not exact words, and Claude answers from them.
+        </p>
+      </header>
+
+      <form
+        className="ask-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          ask(question);
+        }}
+      >
+        <textarea
+          rows={3}
+          maxLength={1000}
+          placeholder="e.g. Why did the order average fail?"
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter asks, Shift+Enter adds a new line
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              ask(question);
+            }
+          }}
+        />
+        <div className="ask-controls">
+          <select value={logGroup} onChange={(e) => setLogGroup(e.target.value)} title="Search only one log group">
+            <option value="">All log groups</option>
+            {groups.map((g) => (
+              <option key={g.name} value={g.name}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+          <button type="submit" className="primary" disabled={loading || !question.trim()}>
+            {loading ? "Asking…" : "Ask"}
+          </button>
+        </div>
+      </form>
+
+      {!result && !loading && (
+        <div className="ask-examples">
+          <span className="muted">Try:</span>
+          {EXAMPLE_QUESTIONS.map((q) => (
+            <button key={q} type="button" onClick={() => ask(q)}>
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {loading && <p className="muted">Searching saved logs and asking Claude… this takes a few seconds.</p>}
+      {error && <p className="error">{error}</p>}
+
+      {result && !loading && (
+        <div className="ask-result">
+          <section className="ask-answer">
+            <h3>Answer</h3>
+            <p className="muted ask-question">{result.question}</p>
+            {result.answer && <p className="answer-text">{result.answer}</p>}
+            {result.aiError && (
+              <p className="error">
+                {result.aiError} The closest saved logs are listed below.
+              </p>
+            )}
+          </section>
+
+          {result.matches.length > 0 && (
+            <section>
+              <h3>Saved logs used ({result.matches.length})</h3>
+              <ol className="match-list">
+                {result.matches.map((m, i) => (
+                  <li key={m.id} className="match">
+                    <div className="match-meta">
+                      <span className="match-number">[{i + 1}]</span>
+                      <span className={`severity ${m.severity}`}>{m.severity}</span>
+                      <span title="How close in meaning to your question (1 = identical)">
+                        match {Math.round(m.score * 100)}%
+                      </span>
+                      <span className="muted">
+                        {m.timestamp ? new Date(m.timestamp).toLocaleString() : ""} · {m.logGroup}
+                      </span>
+                    </div>
+                    {m.errorType && (
+                      <p className="muted">
+                        Error type: <code>{m.errorType}</code>
+                      </p>
+                    )}
+                    <pre className="modal-log">{m.message}</pre>
+                    {m.analysis && (
+                      <details>
+                        <summary>Saved analysis</summary>
+                        <pre className="modal-code">{m.analysis}</pre>
+                      </details>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function UserBar({ email, onSignOut }) {
   return (
     <div className="user-bar">
@@ -420,7 +608,7 @@ function UserBar({ email, onSignOut }) {
 function Dashboard({ email, onSignOut }) {
   const [groups, setGroups] = useState([]);
   const [selected, setSelected] = useState("");
-  const [tab, setTab] = useState("logs"); // "logs" | "simulator"
+  const [tab, setTab] = useState("logs"); // "logs" | "simulator" | "ask"
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -475,10 +663,15 @@ function Dashboard({ email, onSignOut }) {
           <button className={tab === "simulator" ? "tab active" : "tab"} onClick={() => setTab("simulator")}>
             Error simulator
           </button>
+          <button className={tab === "ask" ? "tab active" : "tab"} onClick={() => setTab("ask")}>
+            Ask saved logs
+          </button>
         </nav>
         <div className="tab-content">
           {tab === "simulator" ? (
             <ErrorSimulator onViewLogs={showLogGroup} onGenerated={refreshGroupsSoon} />
+          ) : tab === "ask" ? (
+            <AskSavedLogs groups={groups} />
           ) : selected ? (
             // key resets filters and results when switching groups
             <LogViewer key={selected} logGroup={selected} />
@@ -486,8 +679,8 @@ function Dashboard({ email, onSignOut }) {
             <div className="placeholder">
               <h1>LogSenseAI</h1>
               <p className="muted">
-                Select a log group on the left to see its logs, or open the <strong>Error simulator</strong> tab to
-                create some errors.
+                Select a log group on the left to see its logs, open the <strong>Error simulator</strong> tab to
+                create some errors, or <strong>Ask saved logs</strong> about events you saved earlier.
               </p>
             </div>
           )}
