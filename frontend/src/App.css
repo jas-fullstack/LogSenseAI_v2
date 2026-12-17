@@ -128,10 +128,6 @@ code {
 }
 
 /* Log viewer */
-main {
-  min-width: 0;
-  min-height: 0;
-}
 
 .placeholder {
   padding: 32px;
@@ -140,7 +136,7 @@ main {
 .viewer {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  height: 100%;
 }
 
 .viewer-header {
@@ -294,4 +290,397 @@ button.primary {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Tabs */
+main {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 8px 16px;
+}
+
+.tab.active {
+  background: var(--panel);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.tab-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Error simulator tab */
+.simulator {
+  padding: 16px;
+}
+
+.simulator-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.simulator-header h1 {
+  font-size: 18px;
+  margin: 0 0 4px;
+}
+
+.simulator-header p {
+  margin: 0;
+  max-width: 720px;
+}
+
+.error-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.error-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--error);
+  border-radius: 8px;
+}
+
+.error-card p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.error-name {
+  margin: 0;
+  font-size: 15px;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  color: var(--error);
+}
+
+.error-label {
+  font-weight: 600;
+}
+
+.error-expect {
+  color: var(--warn);
+}
+
+.error-card button.primary {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
+.card-result {
+  padding: 6px 8px;
+  border-radius: 4px;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 12px !important;
+  word-break: break-word;
+}
+
+.card-result.ok {
+  background: rgba(63, 185, 80, 0.12);
+}
+
+.card-result.fail {
+  background: rgba(255, 107, 107, 0.12);
+}
+
+/* AI analysis popup */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.modal {
+  width: min(820px, 100%);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.modal-body {
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.modal-body section {
+  margin-bottom: 16px;
+}
+
+.modal-body h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.modal-body p,
+.modal-body li {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.modal-body ol {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.modal-log,
+.modal-code {
+  margin: 0;
+  padding: 10px;
+  max-height: 260px;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.modal-body details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+
+.severity {
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #0f1419;
+}
+
+.severity.low {
+  background: #8593a3;
+}
+
+.severity.medium {
+  background: var(--warn);
+}
+
+.severity.high,
+.severity.critical {
+  background: var(--error);
+}
+
+.cached-note {
+  font-size: 11px;
+  font-weight: normal;
+}
+
+.severity.unknown {
+  background: var(--border);
+  color: var(--text);
+}
+
+/* "Save to knowledge base" footer of the AI popup */
+.modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+}
+
+.modal-footer .error {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.saved-note {
+  color: #3fb950;
+}
+
+/* Ask saved logs tab */
+.ask {
+  padding: 16px;
+  max-width: 900px;
+}
+
+.ask-header h1 {
+  font-size: 18px;
+  margin: 0 0 4px;
+}
+
+.ask-header p {
+  margin: 0 0 16px;
+}
+
+.ask-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ask-form textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.ask-form textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.ask-controls {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ask-controls select {
+  min-width: 0;
+  max-width: 60%;
+}
+
+.ask-examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: 13px;
+}
+
+.ask-examples button {
+  font-size: 13px;
+  border-radius: 14px;
+}
+
+.ask-result {
+  margin-top: 20px;
+}
+
+.ask-result section {
+  margin-bottom: 20px;
+}
+
+.ask-result h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.ask-answer {
+  padding: 12px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 8px;
+}
+
+.ask-question {
+  margin: 0 0 8px;
+  font-style: italic;
+}
+
+.answer-text {
+  margin: 0;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.match-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.match {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.match p {
+  margin: 0;
+  font-size: 13px;
+}
+
+.match-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.match-number {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.match details summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 6px;
 }
